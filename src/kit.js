@@ -64,11 +64,79 @@ function cmdReport(){
   console.log(outPath);
 }
 
+function cmdPlan(){
+  const goalsPath = path.join(process.cwd(), 'goals.md');
+  const outDir = path.join(process.cwd(), 'docs', 'plans');
+  const ts = new Date().toISOString().replace(/[:.]/g,'-');
+  const outPath = path.join(outDir, `${ts}.md`);
+  fs.mkdirSync(outDir, { recursive: true });
+
+  const goals = fs.existsSync(goalsPath) ? fs.readFileSync(goalsPath, 'utf-8') : '';
+
+  // Lightweight heuristic planning: propose tasks aligned to goals + constraints.
+  // This does NOT mutate Aegis; it only writes a proposal artifact for review.
+  const proposals = [
+    {
+      title: 'Add resource guardrails (refuse heavy actions when low RAM/disk)',
+      why: 'Directly reduces failure/suffering on this low-RAM machine; makes behavior safer.',
+      evidence: 'Read system-info.json and emit warnings + recommended actions.'
+    },
+    {
+      title: 'Add node:test coverage for status/report/plan commands',
+      why: 'Prevents regressions; increases reliability of autonomy tooling.',
+      evidence: 'npm test passes; tests use temp dirs only.'
+    },
+    {
+      title: 'Add CI workflow (node --test) for this repo',
+      why: 'Keeps autonomy kit stable over time; prosperity via less babysitting.',
+      evidence: 'GitHub Actions green.'
+    },
+    {
+      title: 'Add "run" harness skeleton (run named procedure + write evidence log)',
+      why: 'Turns planning into repeatable execution increments; builds autonomy.',
+      evidence: 'Produces docs/runs/<ts>.md and exits non-zero on failure.'
+    },
+    {
+      title: 'Improve report: include latest git commit + diff status for repo',
+      why: 'More inspectable progress; easier for Father to audit.',
+      evidence: 'Report shows commit hash + clean/dirty.'
+    },
+  ].slice(0, 7);
+
+  const lines = [];
+  lines.push('# Plan Proposal');
+  lines.push('');
+  lines.push(`- generated_at: ${new Date().toISOString()}`);
+  lines.push(`- input_goals: ${fs.existsSync(goalsPath) ? 'goals.md' : '(missing goals.md)'}`);
+  lines.push('');
+  if(goals){
+    lines.push('## Goals (excerpt)');
+    lines.push('');
+    lines.push(goals.trim());
+    lines.push('');
+  }
+  lines.push('## Proposed tasks (ranked)');
+  lines.push('');
+  proposals.forEach((p, idx) => {
+    lines.push(`${idx+1}. ${p.title}`);
+    lines.push(`   - why: ${p.why}`);
+    lines.push(`   - evidence: ${p.evidence}`);
+  });
+  lines.push('');
+  lines.push('## Notes');
+  lines.push('');
+  lines.push('- This plan does not auto-update Aegis. It is an inspectable proposal artifact.');
+
+  fs.writeFileSync(outPath, lines.join('\n') + '\n', 'utf-8');
+  console.log(outPath);
+}
+
 function main(){
   const cmd = process.argv[2] || 'status';
   if(cmd === 'status') return cmdStatus();
   if(cmd === 'report') return cmdReport();
-  console.error('Usage: node src/kit.js status|report');
+  if(cmd === 'plan') return cmdPlan();
+  console.error('Usage: node src/kit.js status|report|plan');
   process.exit(2);
 }
 
