@@ -66,6 +66,41 @@ test('report writes a markdown file path to docs/reports', async () => {
   assert.match(body, /mem_available:/);
 });
 
+test('plan-sync writes a JSON patch artifact from the latest plan', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'autonomy-kit-'));
+  const repo = path.join(tmp, 'repo');
+  fs.mkdirSync(path.join(repo, 'src'), { recursive: true });
+  fs.mkdirSync(path.join(repo, 'docs', 'plans'), { recursive: true });
+
+  const srcKit = path.resolve('src', 'kit.js');
+  fs.copyFileSync(srcKit, path.join(repo, 'src', 'kit.js'));
+
+  // Seed a plan file
+  fs.writeFileSync(
+    path.join(repo, 'docs', 'plans', '2026-01-01T00-00-00-000Z.md'),
+    [
+      '# Plan Proposal',
+      '',
+      '## Proposed tasks (ranked)',
+      '',
+      '1. Task A',
+      '2. Task B',
+      ''
+    ].join('\n'),
+    'utf-8'
+  );
+
+  const res = run(repo, ['src/kit.js', 'plan-sync']);
+  assert.equal(res.status, 0, res.stderr || res.stdout);
+  const outPath = res.stdout.trim();
+  assert.ok(outPath.includes(path.join('docs', 'aegis-patches')), `expected docs/aegis-patches in ${outPath}`);
+  assert.ok(fs.existsSync(outPath), 'patch file should exist');
+  const patch = JSON.parse(fs.readFileSync(outPath, 'utf-8'));
+  assert.equal(patch.kind, 'aegis.projects.backlog.append');
+  assert.equal(patch.source_plan, path.join('docs', 'plans', '2026-01-01T00-00-00-000Z.md'));
+  assert.deepEqual(patch.tasks.map(t => t.title), ['Task A', 'Task B']);
+});
+
 test('guard exits non-zero when below MIN_MEM_MB', async () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'autonomy-kit-'));
   const repo = path.join(tmp, 'repo');

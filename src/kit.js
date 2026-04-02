@@ -71,6 +71,17 @@ function cmdReport(){
   const doing = projects?.doing?.[0]?.title ?? null;
   const backlogN = Array.isArray(projects?.backlog) ? projects.backlog.length : null;
 
+  // Git state (best-effort; do not fail report generation)
+  let gitHead = null;
+  let gitDirty = null;
+  try{
+    const headRes = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd: process.cwd(), encoding: 'utf-8' });
+    if(headRes.status === 0) gitHead = headRes.stdout.trim();
+
+    const stRes = spawnSync('git', ['status', '--porcelain'], { cwd: process.cwd(), encoding: 'utf-8' });
+    if(stRes.status === 0) gitDirty = stRes.stdout.trim().length > 0;
+  }catch{}
+
   const lines = [];
   lines.push(`# Autonomy Kit Report`);
   lines.push('');
@@ -81,6 +92,8 @@ function cmdReport(){
     lines.push(`- mem_available: ${sys?.memory?.available ?? 'unknown'}`);
     lines.push(`- disk_root: ${sys?.disks?.root ? `${sys.disks.root.used}/${sys.disks.root.size} (${sys.disks.root.usePct})` : 'unknown'}`);
   }
+  lines.push(`- git_head: ${gitHead ?? 'unknown'}`);
+  lines.push(`- git_dirty: ${gitDirty === null ? 'unknown' : (gitDirty ? 'true' : 'false')}`);
   lines.push('');
   lines.push('## Current task state (Aegis)');
   lines.push('');
@@ -154,12 +167,62 @@ function cmdPlan(){
   lines.push('## Notes');
   lines.push('');
   lines.push('- This plan does not auto-update Aegis. It is an inspectable proposal artifact.');
+  lines.push('- If you want to propose adding these to Aegis Backlog, run: `ok plan-sync` (writes a patch artifact only).');
 
   fs.writeFileSync(outPath, lines.join('\n') + '\n', 'utf-8');
   console.log(outPath);
 }
 
 import { spawnSync } from 'node:child_process';
+
+function listPlanFiles(){
+  const dir = path.join(process.cwd(), 'docs', 'plans');
+  if(!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir)
+    .filter(f => f.endsWith('.md'))
+    .map(f => path.join(dir, f))
+    .sort();
+}
+
+function parseProposedTaskTitlesFromPlan(planMd){
+  const titles = [];
+  const lines = String(planMd || '').split('\n');
+  for(const line of lines){
+    const m = line.match(/^\s*\d+\.\s+(.*)\s*$/);
+    if(m) titles.push(m[1].trim());
+  }
+  // De-dupe while preserving order
+  return [...new Set(titles)].filter(Boolean);
+}
+
+function cmdPlanSync(){
+  // Writes an inspectable patch artifact that *could* be applied to Aegis.
+  // DOES NOT mutate Aegis automatically.
+  const files = listPlanFiles();
+  if(files.length === 0){
+    console.error('No plan files found at docs/plans/*.md. Run: ok plan');
+    process.exit(1);
+  }
+
+  const latest = files[files.length - 1];
+  const planMd = fs.readFileSync(latest, 'utf-8');
+  const titles = parseProposedTaskTitlesFromPlan(planMd);
+
+  const ts = new Date().toISOString().replace(/[:.]/g,'-');
+  const outDir = path.join(process.cwd(), 'docs', 'aegis-patches');
+  fs.mkdirSync(outDir, { recursive: true });
+  const outPath = path.join(outDir, `${ts}--plan-sync.json`);
+
+  const patch = {
+    kind: 'aegis.projects.backlog.append',
+    generated_at: new Date().toISOString(),
+    source_plan: path.relative(process.cwd(), latest),
+    tasks: titles.map(t => ({ title: t, owner: 'Infans', createdAt: new Date().toISOString().slice(0,10), priority: 'low', notes: 'Proposed by Autonomy Kit plan-sync; review before applying.' }))
+  };
+
+  fs.writeFileSync(outPath, JSON.stringify(patch, null, 2) + '\n', 'utf-8');
+  console.log(outPath);
+}
 
 function cmdRun(){
   const name = process.argv[3];
@@ -242,9 +305,10 @@ function main(){
   if(cmd === 'status') return cmdStatus();
   if(cmd === 'report') return cmdReport();
   if(cmd === 'plan') return cmdPlan();
+  if(cmd === 'plan-sync') return cmdPlanSync();
   if(cmd === 'guard') return cmdGuard();
   if(cmd === 'run') return cmdRun();
-  console.error('Usage: node src/kit.js status|report|plan|guard|run <procedureName>');
+  console.error('Usage: node src/kit.js status|report|plan|plan-sync|guard|run <procedureName>');
   process.exit(2);
 }
 

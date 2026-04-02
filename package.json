@@ -2,6 +2,9 @@
   "name": "openclaw-autonomy-kit",
   "private": true,
   "type": "module",
+  "bin": {
+    "ok": "bin/ok"
+  },
   "scripts": {
     "test": "node --test test/**/*.test.mjs"
   }

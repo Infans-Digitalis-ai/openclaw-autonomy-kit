@@ -1,0 +1,19 @@
+#!/usr/bin/env node
+
+// Repo-local CLI wrapper for Autonomy Kit.
+// Lets you run: ok status|plan|report|run|guard
+
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const kitPath = path.resolve(__dirname, '../src/kit.js');
+
+const res = spawnSync(process.execPath, [kitPath, ...process.argv.slice(2)], {
+  stdio: 'inherit',
+});
+
+process.exit(res.status ?? 0);
