@@ -159,13 +159,92 @@ function cmdPlan(){
   console.log(outPath);
 }
 
+import { spawnSync } from 'node:child_process';
+
+function cmdRun(){
+  const name = process.argv[3];
+  if(!name){
+    console.error('Missing procedure name. Example: node src/kit.js run example');
+    process.exit(2);
+  }
+
+  const procPath = path.join(process.cwd(), 'procedures', `${name}.json`);
+  if(!fs.existsSync(procPath)){
+    console.error(`Procedure not found: ${procPath}`);
+    process.exit(1);
+  }
+
+  const spec = readJSON(procPath);
+  const steps = Array.isArray(spec?.steps) ? spec.steps : [];
+
+  const ts = new Date().toISOString().replace(/[:.]/g,'-');
+  const outDir = path.join(process.cwd(), 'docs', 'runs');
+  fs.mkdirSync(outDir, { recursive: true });
+  const outPath = path.join(outDir, `${ts}--${name}.md`);
+
+  const lines = [];
+  lines.push(`# Run: ${name}`);
+  lines.push('');
+  lines.push(`- generated_at: ${new Date().toISOString()}`);
+  lines.push(`- procedure: procedures/${name}.json`);
+  lines.push('');
+
+  let ok = true;
+
+  for(let i=0;i<steps.length;i++){
+    const st = steps[i] || {};
+    if(st.kind !== 'shell') continue;
+    const cmd = String(st.cmd || '').trim();
+    if(!cmd) continue;
+
+    lines.push(`## Step ${i+1}`);
+    lines.push('');
+    lines.push('```sh');
+    lines.push(cmd);
+    lines.push('```');
+
+    const res = spawnSync(cmd, { shell: true, encoding: 'utf-8' });
+    lines.push('');
+    lines.push(`- exit: ${res.status}`);
+    if(res.stdout){
+      lines.push('');
+      lines.push('### stdout');
+      lines.push('```');
+      lines.push(res.stdout.trimEnd());
+      lines.push('```');
+    }
+    if(res.stderr){
+      lines.push('');
+      lines.push('### stderr');
+      lines.push('```');
+      lines.push(res.stderr.trimEnd());
+      lines.push('```');
+    }
+    lines.push('');
+
+    if(res.status !== 0){
+      ok = false;
+      break;
+    }
+  }
+
+  lines.push('## Result');
+  lines.push('');
+  lines.push(ok ? '- OK' : '- FAIL');
+
+  fs.writeFileSync(outPath, lines.join('\n') + '\n', 'utf-8');
+  console.log(outPath);
+  process.exit(ok ? 0 : 2);
+}
+
 function main(){
   const cmd = process.argv[2] || 'status';
   if(cmd === 'status') return cmdStatus();
   if(cmd === 'report') return cmdReport();
   if(cmd === 'plan') return cmdPlan();
   if(cmd === 'guard') return cmdGuard();
-  console.error('Usage: node src/kit.js status|report|plan|guard');
+  if(cmd === 'run') return cmdRun();
+  console.error('Usage: node src/kit.js status|report|plan|guard|run <procedureName>');
   process.exit(2);
 }
 

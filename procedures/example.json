@@ -1,0 +1,7 @@
+{
+  "name": "example",
+  "steps": [
+    {"kind": "shell", "cmd": "node src/kit.js status"},
+    {"kind": "shell", "cmd": "node src/kit.js guard"}
+  ]
+}
