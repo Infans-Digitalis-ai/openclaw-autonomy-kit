@@ -1,0 +1,10 @@
+# Generated artifacts
+# Ignore only generated timestamped artifacts.
+/docs/reports/[0-9]*.md
+/docs/plans/[0-9]*.md
+
+# deps
+/node_modules/
+
+# misc
+.DS_Store
