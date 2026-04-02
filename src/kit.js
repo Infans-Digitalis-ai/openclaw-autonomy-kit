@@ -9,6 +9,14 @@ function readJSON(p){
   return JSON.parse(fs.readFileSync(p, 'utf-8'));
 }
 
+function parseMbFromString(s){
+  // Accepts strings like "619 MB" or "0 MB"; returns number or null.
+  const m = String(s||'').trim().match(/^(\d+(?:\.\d+)?)\s*MB$/i);
+  if(!m) return null;
+  const v = Number(m[1]);
+  return Number.isFinite(v) ? v : null;
+}
+
 function cmdStatus(){
   if(!fs.existsSync(SYSINFO)){
     console.error(`system-info.json not found at: ${SYSINFO}`);
@@ -24,6 +32,26 @@ function cmdStatus(){
   console.log(`- cpu: ${cpu ?? 'unknown'}`);
   console.log(`- memAvailable: ${memAvail ?? 'unknown'}`);
   console.log(`- diskRoot: ${diskRoot ? `${diskRoot.used}/${diskRoot.size} (${diskRoot.usePct})` : 'unknown'}`);
+}
+
+function cmdGuard(){
+  if(!fs.existsSync(SYSINFO)){
+    console.error(`system-info.json not found at: ${SYSINFO}`);
+    process.exit(1);
+  }
+  const s = readJSON(SYSINFO);
+  const memAvailMb = parseMbFromString(s?.memory?.available);
+
+  // Conservative default for this machine; tune later.
+  const minMb = Number(process.env.MIN_MEM_MB || 900);
+
+  if(memAvailMb !== null && memAvailMb < minMb){
+    console.error(`[guard] FAIL: low memory available (${memAvailMb} MB < ${minMb} MB)`);
+    console.error('[guard] Suggested actions: close browser/IDE tabs, stop extra services, then retry.');
+    process.exit(3);
+  }
+
+  console.log(`[guard] OK: memory available ${memAvailMb ?? 'unknown'} MB (threshold ${minMb} MB)`);
 }
 
 function cmdReport(){
@@ -136,7 +164,8 @@ function main(){
   if(cmd === 'status') return cmdStatus();
   if(cmd === 'report') return cmdReport();
   if(cmd === 'plan') return cmdPlan();
-  console.error('Usage: node src/kit.js status|report|plan');
+  if(cmd === 'guard') return cmdGuard();
+  console.error('Usage: node src/kit.js status|report|plan|guard');
   process.exit(2);
 }
 
